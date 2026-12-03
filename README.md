@@ -68,7 +68,7 @@ flowchart TD
     A["Electrochemistry · CV / LSV / ECSA"] --> D["Materials data · sample ID / units / QC"]
     X["XRD · phase / domain size / ordering"] --> D
     T["TEM / HRTEM · lattice / size / dispersion"] --> D
-    P["BET · area / pore structure"] -.-> D
+    P["BET / PSD · standalone prototypes"] -.-> D
     S["Synthesis · composition / process"] --> D
     D --> V["Model validation · Ridge / Gaussian process"]
     V --> B["Bayesian optimization · candidate screening"]
@@ -81,8 +81,8 @@ flowchart TD
     classDef prototype fill:#fff2d8,stroke:#b38b39,color:#49380d
     classDef planned fill:#f0eafa,stroke:#9274b0,color:#3a2851
     class Z,I,A,X,S,D,V,B existing
-    class L,R,H,T prototype
-    class G,E,P planned
+    class L,R,H,T,P prototype
+    class G,E planned
 ```
 
 | Layer | Repository / capability | Status |
@@ -91,7 +91,7 @@ flowchart TD
 | Literature retrieval | Tencent ima API adapter and local PDF/WebDAV retrieval | AnythingLLM PDF ingestion and literature QA demonstrated; separate ima adapter in [PR #2](https://github.com/ANDYPENG09/bayesian-optimization-electrocatalyst/pull/2) has verified authentication, enumeration and keyword retrieval; ima PDF download and WebDAV ingestion pending |
 | Scientific analysis | [Electrochemistry analyzer](https://github.com/ANDYPENG09/PEMFC-Electrocatalyst-Activity-Analyzer), [XRD toolkit](https://github.com/ANDYPENG09/xrd-toolkit) | Existing tools; automated XRD integration planned |
 | TEM / HRTEM | [TNLA v0.1](https://github.com/ANDYPENG09/bayesian-optimization-electrocatalyst/tree/main/research_tools/tem) · lattice spacing, particle sizing, geometric dispersion | Local prototype; real TIFF and UI validation pending |
-| BET / porosimetry | [Quantachrome adsorption analysis](https://github.com/ANDYPENG09/bayesian-optimization-electrocatalyst/tree/main/research_tools/bet) · planned, no calculation yet | Placeholder |
+| BET / porosimetry | [Porous Carbon Engineering](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering#run-the-synthetic-example) · BET area, preliminary QC and PSD features from standardized CSV exports | Standalone Python prototypes with synthetic examples; no automatic import into the BO workflow |
 | Materials informatics | Structured experiment CSV, sample-ID joins, QC, units and provenance | Existing CSV workflow; unified database planned |
 | Machine learning & experiment planning | Ridge / Matérn GP, batch validation, constrained Bayesian optimization | Existing planner; real IrOx retrospective validation and synthetic closed-loop demonstration |
 | Research Copilot | Combine literature evidence with independent model reports | Integrated RAG + BO report demonstrated; autonomous orchestration, backend audit and prospective experimental validation pending |
