@@ -4,7 +4,7 @@
 
 A materials-informatics project for porous carbon research. The goal is to connect reproducible gas adsorption analysis with synthesis and activation conditions, then explore process–structure relationships and uncertainty-aware experimental planning.
 
-**Status: initial Python prototype.** The experimental dataset is not included. Process modeling, raw vendor import, PSD analysis and Bayesian optimization are future milestones, not demonstrated results.
+**Status: initial BET prototype snapshot.** The maintained [Porous Carbon Engineering repository](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering) contains standalone BET and PSD prototypes and [runnable synthetic CSV examples](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering#run-the-synthetic-example). PSD feature extraction from standardized exports is available there; raw instrument-file import, verified experimental linkage, process modeling and automatic BO integration are not demonstrated. The experimental dataset is not included.
 
 ## Research workflow
 
@@ -12,7 +12,7 @@ A materials-informatics project for porous carbon research. The goal is to conne
 flowchart LR
     A[Instrument exports] --> B[Measurement identity and provenance]
     B --> C[BET fitting and physical QC]
-    B --> D[PSD feature extraction - planned]
+    B --> D[PSD feature extraction - companion prototype]
     C --> E[Sample-level features]
     D --> E
     F[CO2 activation conditions - pending data] --> G[Process-structure dataset]
@@ -62,7 +62,7 @@ Do not conflate DFT pore width with BJH pore diameter; preserve kernel and distr
 - [x] Synthetic test cases authored
 - [ ] Execute automated tests and integrate CI
 - [ ] Instrument-specific import, source identity and cross-file reconciliation
-- [ ] PSD parsing, cumulative feature extraction and integration checks
+- [x] [Standalone PSD feature extraction and integration checks](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering/blob/main/psd_analysis.py) for standardized exports; not integrated into this snapshot
 - [ ] Matched-step anomaly detection and residual analysis
 - [ ] CO₂ activation experimental dataset and burn-off descriptors
 - [ ] Process–structure modeling with group-aware validation
