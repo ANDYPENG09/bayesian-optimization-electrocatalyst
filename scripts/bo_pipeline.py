@@ -5,26 +5,23 @@
 from __future__ import annotations
 import argparse, itertools, json, math, os, sys, warnings
 from dataclasses import dataclass, asdict
+from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
-import yaml
-from scipy.stats import norm
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
-from skopt.space import Real, Integer, Categorical, Space
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from data_io import from_csv
 from trace_utils import TraceRecorder
 
+if TYPE_CHECKING:
+    from skopt.space import Space
 
-def load_data(path):
-    df = pd.read_csv(path)
-    df.columns = [c.strip() for c in df.columns]
-    if df.columns.duplicated().any():
-        raise ValueError('Duplicate CSV column names')
-    return df
+
+def load_data(path, text_columns=()):
+    return from_csv(path, text_columns)
 
 
 def build_space(config):
+    from skopt.space import Real, Integer, Categorical
     dims, names = [], set()
     for v in config['variables']:
         name, kind = v['name'], v.get('type', 'real')
@@ -55,6 +52,7 @@ def build_space(config):
 
 
 def validate_point(point, dims):
+    from skopt.space import Integer, Categorical
     if len(point) != len(dims):
         raise ValueError('Wrong number of variables')
     out = []
@@ -126,6 +124,9 @@ class GPState:
 
 def fit_gp(space, X, y, noise=None, random_state=0):
     """One fit; marginal-likelihood optimization without a hyperparameter prior."""
+    from sklearn.gaussian_process import GaussianProcessRegressor
+    from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
+    from skopt.space import Space
     sp = Space(space)
     points = [validate_point(list(row), space) for row in X]
     xt = np.asarray(sp.transform(points), dtype=float)
@@ -139,8 +140,9 @@ def fit_gp(space, X, y, noise=None, random_state=0):
 
 
 def candidate_pool(opt, n_samp=4096, seed=0):
+    from skopt.space import Integer, Categorical
     dims = opt.space.dimensions
-    sets = [list(d.categories) if isinstance(d, Categorical) else list(range(d.low, d.high+1))
+    sets = [d.categories if isinstance(d, Categorical) else range(d.low, d.high+1)
             if isinstance(d, Integer) else None for d in dims]
     if all(s is not None for s in sets) and math.prod(map(len, sets)) <= n_samp:
         return [list(p) for p in itertools.product(*sets)]
@@ -169,7 +171,27 @@ def posterior(opt, points):
     return mu, std
 
 
+def acquisition_settings(config, acq=None, beta=None, xi=None):
+    """Explicit run/CLI values take priority over either bundled YAML spelling."""
+    settings = config.get('acquisition') or {}
+    if not isinstance(settings, dict):
+        raise ValueError('acquisition must be a mapping')
+    if acq is None:
+        acq = settings.get('default', 'EI')
+    if acq not in ('EI', 'PI', 'UCB'):
+        raise ValueError(f'Unknown acquisition: {acq}')
+    if beta is None:
+        beta = settings.get('ucb_beta', settings.get('beta', 2))
+    if xi is None:
+        xi = settings.get('ei_xi', settings.get('xi', .01))
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+               for v in (beta, xi)):
+        raise ValueError('beta and xi must be finite and nonnegative')
+    return acq, beta, xi
+
+
 def acquisition_values(mu, std, incumbent, acq, beta=2, xi=.01):
+    from scipy.stats import norm
     improvement = mu-incumbent-xi
     z = improvement/np.maximum(std, 1e-15)
     ei = np.maximum(improvement*norm.cdf(z)+std*norm.pdf(z), 0)
@@ -218,16 +240,26 @@ def assess_convergence(history_y, ei_value, k=3, ei_tol=1e-3, rel_tol=1e-3):
                        float(ei_value), gain, bool(done), 'Small gain AND low modeled EI (heuristic)' if done else 'Continue collecting evidence')
 
 
-def run(data_csv, config_path, acq='EI', beta=2, xi=.01, batch=1,
+def run(data_csv, config_path, acq=None, beta=None, xi=None, batch=1,
         out_json='next_experiment.json', trace_path='trace.json', emit_trace=True, seed=0):
+    import yaml
+    from scipy.stats import norm
+    from skopt.space import Categorical
     if not isinstance(batch, int) or isinstance(batch, bool) or batch < 1:
         raise ValueError('Batch must be a positive integer')
-    if not np.isfinite([beta, xi]).all() or min(beta, xi) < 0:
-        raise ValueError('beta and xi must be finite and nonnegative')
     tr = TraceRecorder()
     with tr.span('run', input_summary=f'data={data_csv}, config={config_path}, batch={batch}'):
-        with open(config_path, encoding='utf-8') as f: config = yaml.safe_load(f)
-        dims, df = build_space(config), load_data(data_csv)
+        try:
+            with open(config_path, encoding='utf-8') as f: config = yaml.safe_load(f)
+        except yaml.YAMLError as error:
+            raise ValueError(f'Invalid YAML: {error}') from error
+        if not isinstance(config, dict):
+            raise ValueError('Campaign configuration must be a mapping')
+        acq, beta, xi = acquisition_settings(config, acq, beta, xi)
+        dims = build_space(config)
+        text_columns = [d.name for d in dims if isinstance(d, Categorical)
+                        and all(isinstance(c, str) for c in d.categories)]
+        df = load_data(data_csv, text_columns)
         original_count = len(df)
         history_points = [validate_point(row, dims) for row in df[[d.name for d in dims]].values.tolist()]
         if 'qc_status' in df:
@@ -241,7 +273,12 @@ def run(data_csv, config_path, acq='EI', beta=2, xi=.01, batch=1,
         y = objective_vector(df, config)
         feasible = constraint_values(df, config)
         if feasible is None: feasible = np.ones(len(df), dtype=bool)
-        pending = [validate_point([p[d.name] for d in dims], dims) for p in config.get('pending_experiments', [])]
+        pending_rows = config.get('pending_experiments')
+        if pending_rows is None:
+            pending_rows = []
+        if not isinstance(pending_rows, list) or any(not isinstance(p, dict) for p in pending_rows):
+            raise ValueError('pending_experiments must be a list of designs')
+        pending = [validate_point([p[d.name] for d in dims], dims) for p in pending_rows]
         center, scale = float(y.mean()), float(y.std()) or 1
         with tr.span('fit_objective_gp', input_summary='Matern5/2; marginal likelihood; all accepted observations'):
             opt = fit_gp(dims, X, (y-center)/scale, random_state=seed)
@@ -312,7 +349,7 @@ def run(data_csv, config_path, acq='EI', beta=2, xi=.01, batch=1,
                    recommendations=records, convergence=asdict(conv), n_observations=len(df),
                    excluded_qc_rows=original_count-len(df), n_feasible_observations=int(feasible.sum()),
                    best_observed=float(y[feasible].max()) if feasible.any() else None,
-                   acquisition_used=acq, mode=mode, seed=seed,
+                   acquisition_used=acq, acquisition_beta=beta, acquisition_xi=xi, mode=mode, seed=seed,
                    kernel='Matern 5/2 on normalized numeric / one-hot categorical inputs',
                    gp_stability='review' if sparse or model_warnings else 'no fitting warnings',
                    model_warnings=sorted(set(model_warnings)), objective_definition=config['objective'],
@@ -322,7 +359,7 @@ def run(data_csv, config_path, acq='EI', beta=2, xi=.01, batch=1,
         if batch > 1: rec['batch'] = [r['parameters'] for r in records[1:]]
     rec['trace'] = tr.to_dict()
     if emit_trace:
-        rec['trace_file'] = trace_path
+        rec['trace_file'] = os.fspath(trace_path)
         tr.save(trace_path)
     with open(out_json, 'w', encoding='utf-8') as f: json.dump(rec, f, indent=2, ensure_ascii=False, allow_nan=False)
     return rec
@@ -332,9 +369,9 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description='Typed, constrained GP experiment planning')
     p.add_argument('--data', default='assets/experiment_template.csv')
     p.add_argument('--config', default='assets/config.yaml')
-    p.add_argument('--acq', default='EI', choices=['EI', 'PI', 'UCB'])
-    p.add_argument('--beta', type=float, default=2)
-    p.add_argument('--xi', type=float, default=.01)
+    p.add_argument('--acq', choices=['EI', 'PI', 'UCB'], help='Override acquisition.default (fallback EI)')
+    p.add_argument('--beta', type=float, help='Override UCB exploration weight (fallback 2)')
+    p.add_argument('--xi', type=float, help='Override improvement margin (fallback 0.01)')
     p.add_argument('--batch', type=int, default=1)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--out', default='next_experiment.json')
@@ -342,5 +379,6 @@ if __name__ == '__main__':
     p.add_argument('--no-trace', dest='emit_trace', action='store_false')
     a = p.parse_args()
     try: result = run(a.data, a.config, a.acq, a.beta, a.xi, a.batch, a.out, a.trace, a.emit_trace, a.seed)
-    except (ValueError, KeyError) as error: p.error(str(error))
+    except ModuleNotFoundError as error: p.error(f'{error}. Install requirements.txt before planning.')
+    except (ValueError, KeyError, OSError) as error: p.error(str(error))
     print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))

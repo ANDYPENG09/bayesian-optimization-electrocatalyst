@@ -12,7 +12,17 @@ LIQUID_FACTOR = 0.0015468
 
 def bet(points, low=0.05, high=0.30):
     """Fit measured adsorption points only; never interpolate."""
-    selected = sorted((p, v) for p, v in points if low <= p <= high)
+    if not 0 <= low < high <= 1:
+        raise ValueError("Invalid relative pressure interval")
+    selected = []
+    for p, v in points:
+        if not 0 < p < 1 or not math.isfinite(v) or v < 0:
+            raise ValueError("Invalid relative pressure or uptake")
+        if low <= p <= high:
+            if v == 0:
+                raise ValueError("Nonpositive uptake in fitting interval")
+            selected.append((p, v))
+    selected.sort()
     if len(selected) < 3:
         raise ValueError("At least three distinct measured pressures required")
     if len({p for p, _ in selected}) != len(selected):
@@ -48,7 +58,14 @@ def bet(points, low=0.05, high=0.30):
 def analyze(path):
     groups = defaultdict(list)
     with open(path, newline="", encoding="utf-8-sig") as f:
-        for row in csv.DictReader(f):
+        rows = csv.DictReader(f)
+        fields = rows.fieldnames or []
+        required = {"measurement_id", "branch", "p_rel", "v_cm3_g_stp"}
+        if not required.issubset(fields) or len(set(fields)) != len(fields):
+            raise ValueError("Missing or duplicate isotherm columns")
+        for row in rows:
+            if None in row or any(row[k] is None for k in required):
+                raise ValueError(f"Malformed isotherm row at line {rows.line_num}")
             mid = row["measurement_id"].strip()
             branch = row["branch"].strip().lower()
             p, v = float(row["p_rel"]), float(row["v_cm3_g_stp"])
@@ -60,16 +77,14 @@ def analyze(path):
     result = {}
     for mid, points in sorted(groups.items()):
         try:
-            if any(v <= 0 for p,v in points if 0.05 <= p <= 0.30):
-                raise ValueError("Nonpositive uptake in fitting interval")
             r = bet(points)
         except ValueError as exc:
-            result[mid] = {"fit_status": "FAIL", "error": str(exc)}
-            continue
+            # Exact high-pressure uptake is independent of the low-pressure fit.
+            r = {"fit_status": "FAIL", "error": str(exc)}
         exact = [v for p,v in points if p == 0.95]
         r["V_liq_exact_p95_cm3_g"] = exact[0]*LIQUID_FACTOR if len(exact) == 1 else None
         q = r["V_liq_exact_p95_cm3_g"]
-        area = r["S_m2_g"]
+        area = r.get("S_m2_g")
         r["D_4V_S_nm"] = 4000*q/area if q is not None and area and r["fit_status"] != "FAIL" else None
         r["p95_status"] = "measured" if len(exact) == 1 else "missing_or_ambiguous"
         result[mid] = r
@@ -80,4 +95,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", help="Standardized isotherm CSV")
     args = parser.parse_args()
-    print(json.dumps(analyze(args.csv), indent=2, allow_nan=False))
+    try:
+        print(json.dumps(analyze(args.csv), indent=2, allow_nan=False))
+    except (OSError, ValueError, csv.Error) as error:
+        parser.error(str(error))

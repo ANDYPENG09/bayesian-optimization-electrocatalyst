@@ -1,13 +1,16 @@
 """Strict join of analyzer results to synthesis variables; preserve QC and units."""
 import argparse
-import pandas as pd
+if __package__:
+    from .data_io import from_csv
+else:
+    from data_io import from_csv
 
 
 def join_results(design_path, results_path, output_path):
-    design = pd.read_csv(design_path, dtype={'sample_id': str})
-    results = pd.read_csv(results_path, dtype={'sample_id': str})
+    design = from_csv(design_path)
+    results = from_csv(results_path)
     for frame in [design, results]:
-        if 'sample_id' not in frame or frame.sample_id.isna().any() or frame.sample_id.str.strip().eq('').any() or frame.sample_id.duplicated().any():
+        if frame.empty or 'sample_id' not in frame or frame.sample_id.isna().any() or frame.sample_id.str.strip().eq('').any() or frame.sample_id.duplicated().any():
             raise ValueError('Both files require unique nonempty sample_id values')
     if set(design.sample_id) != set(results.sample_id):
         raise ValueError('Design and results must contain identical sample-ID sets')
@@ -29,6 +32,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         joined = join_results(args.design, args.results, args.out)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f'Joined {len(joined)} samples; retained measurement units and QC')

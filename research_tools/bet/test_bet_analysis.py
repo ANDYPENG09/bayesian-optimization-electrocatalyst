@@ -22,6 +22,31 @@ class BetTests(unittest.TestCase):
         pts = [(p, p/((1-p)*(.01*p-.0001))) for p in [.075,.1,.15,.2,.25]]
         self.assertEqual(bet(pts)["fit_status"], "FAIL")
 
+    def test_direct_fit_rejects_invalid_points(self):
+        for bad in ((.1, 0), (.1, -1), (.1, float("nan")), (1, 100), (float("inf"), 10)):
+            with self.subTest(point=bad), self.assertRaises(ValueError):
+                bet([(.075, 95), (.15, 111), (.25, 129), bad])
+
+    def test_failed_fit_keeps_only_unambiguous_measured_uptake(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"test.csv"
+            path.write_text("measurement_id,branch,p_rel,v_cm3_g_stp\n"
+                            "A,adsorption,.95,100\nA,desorption,.95,120\n"
+                            "B,adsorption,.95,50\nB,adsorption,.95,60\n")
+            a, b = analyze(path).values()
+            self.assertEqual(a["fit_status"], "FAIL")
+            self.assertAlmostEqual(a["V_liq_exact_p95_cm3_g"], .15468)
+            self.assertIsNone(a["D_4V_S_nm"])
+            self.assertIsNone(b["V_liq_exact_p95_cm3_g"])
+
+    def test_ambiguous_columns_and_short_rows_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"test.csv"
+            for suffix in (",p_rel\n", "\nA,adsorption,.05\n"):
+                path.write_text("measurement_id,branch,p_rel,v_cm3_g_stp" + suffix)
+                with self.assertRaises(ValueError):
+                    analyze(path)
+
     def test_no_p95_interpolation(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"test.csv"

@@ -1,0 +1,8 @@
+# Retrospective replay only. See README.md for DOI, conditions and license.
+# Nominal temperature levels constrain the pool to the six published cases.
+variables:
+  - {name: material, type: cat, categories: [Pt, PtNi]}
+  - {name: anneal_C, type: cat, categories: [150, 250, 350]}
+objective:
+  metrics:
+    ecsa_m2_g_Pt: {direction: max, scale: 1}

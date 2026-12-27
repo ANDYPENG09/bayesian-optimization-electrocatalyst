@@ -22,7 +22,8 @@ Standard schema columns (extend as needed):
   mass_activity, FE, ECSA, stability_100h_loss, cost, block
 """
 from __future__ import annotations
-import re, json, csv
+import re, csv
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Iterable
 import pandas as pd
@@ -35,8 +36,24 @@ SCHEMA = [
 ]
 
 
-def from_csv(path: str) -> pd.DataFrame:
-    return pd.read_csv(path)
+def from_csv(path: str, text_columns=()) -> pd.DataFrame:
+    """Check the original header and row widths before pandas can rename or shift data."""
+    source = nullcontext(path) if hasattr(path, "read") else open(path, newline="", encoding="utf-8-sig")
+    with source as stream:
+        start = stream.tell()
+        rows = csv.reader(stream, strict=True)
+        try:
+            header = [value.strip() for value in next(rows, [])]
+            if not header or not all(header) or len(set(header)) != len(header):
+                raise ValueError("Missing or duplicate CSV column names")
+            for row in rows:
+                if row and len(row) != len(header):
+                    raise ValueError(f"Unexpected CSV field count at line {rows.line_num}")
+        except csv.Error as exc:
+            raise ValueError(f"Malformed CSV at line {rows.line_num}") from exc
+        stream.seek(start)
+        types = {name: str for name in ("sample_id", *text_columns)}
+        return pd.read_csv(stream, header=0, names=header, dtype=types, keep_default_na=False)
 
 
 def from_workbuddy_memory(memory_dir: str) -> pd.DataFrame:
@@ -78,10 +95,14 @@ def from_notion_text(markdown_pages: Iterable[str]) -> pd.DataFrame:
 
 
 def merge_sources(*dfs: pd.DataFrame) -> pd.DataFrame:
-    """Concatenate and de-duplicate by sample_id, keeping the most complete row."""
+    """Keep the most complete whole row for each ID, preferring earlier sources on ties."""
     df = pd.concat(dfs, ignore_index=True)
     if "sample_id" in df.columns:
-        df = df.drop_duplicates("sample_id", keep="first")
+        if df.sample_id.isna().any() or df.sample_id.astype(str).str.strip().eq("").any():
+            raise ValueError("Cannot merge sources with missing sample_id")
+        completeness = df.replace(r"^\s*$", pd.NA, regex=True).count(axis=1)
+        best = completeness.groupby(df.sample_id, sort=False).idxmax()
+        df = df.loc[best]
     return df.reset_index(drop=True)
 
 

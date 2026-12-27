@@ -63,6 +63,29 @@ class PipelineTests(unittest.TestCase):
             second=self.execute(d,df,cfg)
             self.assertNotEqual(first['next_experiment'],second['next_experiment'])
 
+    def test_yaml_acquisition_and_blank_pending_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            df, cfg = self.campaign(d)
+            cfg['pending_experiments'] = None
+            cfg['acquisition'] = dict(default='UCB', ucb_beta=3, ei_xi=.05)
+            result = self.execute(d, df, cfg)
+            self.assertEqual(result['acquisition_used'], 'UCB')
+            self.assertEqual(result['acquisition_beta'], 3)
+            override = self.execute(d, df, cfg, acq='PI', xi=0)
+            self.assertEqual(override['acquisition_used'], 'PI')
+            self.assertEqual(override['acquisition_xi'], 0)
+
+    def test_public_discrete_replay(self):
+        case = ROOT/'examples'/'ptni_annealing'
+        with tempfile.TemporaryDirectory() as d:
+            result = run(case/'train.csv', case/'config.yaml', batch=2,
+                         out_json=Path(d)/'out.json', trace_path=Path(d)/'trace.json')
+            points = [row['parameters'] for row in result['recommendations']]
+            self.assertEqual({(p['material'], p['anneal_C']) for p in points},
+                             {('Pt', 250), ('PtNi', 250)})
+            self.assertEqual(result['best_observed'], 11.1)
+            self.assertFalse(result['convergence']['converged'])
+
     def test_qc_and_invalid_values(self):
         with tempfile.TemporaryDirectory() as d:
             df,cfg=self.campaign(d)

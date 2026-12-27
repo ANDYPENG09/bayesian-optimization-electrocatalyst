@@ -65,19 +65,23 @@ class TraceRecorder:
         # default linkage: nest under the currently-open span (proper call
         # tree, run = root); otherwise chain to the last closed span.
         if parent is None:
-            parent = self._active[-1] and self.spans[self._active[-1]].span_id \
+            parent = self.spans[self._active[-1]].span_id \
                 if self._active else (
                     self.spans[-1].span_id if self.spans else None)
         t0 = time.time()
+        started = time.perf_counter()
         idx = len(self.spans)
         self.spans.append(Span(sid, parent, step, "ok", t0, 0.0,
                                input_summary, "", notes))
         self._active.append(idx)
         try:
             yield
+        except BaseException as exc:
+            self.set_status("error", type(exc).__name__)
+            raise
         finally:
             self._active.pop()
-            self.spans[idx].duration_ms = (time.time() - t0) * 1000.0
+            self.spans[idx].duration_ms = (time.perf_counter() - started) * 1000.0
 
     def record_output(self, output_summary: str) -> None:
         """Attach a compact output summary to the most recent open span."""

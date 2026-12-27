@@ -124,7 +124,9 @@ pip install -r requirements.txt
 python scripts/bo_pipeline.py --data assets/experiment_template.csv --config assets/config.yaml --batch 3 --seed 0 --out next_experiment.json
 ```
 
-Execute a chosen experiment, append its measured results to the input CSV, then rerun. The bundled datasets are **synthetic**, not proprietary experimental data. Sparse/high-dimensional datasets produce a review flag; predictions are not independently validated by those examples.
+Execute a chosen experiment, append its measured results to the input CSV, then rerun. The two campaigns in `assets/` and the runnable IrOx demo are **synthetic**. Sparse/high-dimensional datasets produce a review flag. The examples cannot independently validate predictions.
+
+For a small **public literature** case, [replay Pt and PtNi nanowire annealing](examples/ptni_annealing/README.md). Four reported ECSA values train the model and two held-out values allow a direct unit check. The example documents its split, original conditions and CC BY 4.0 attribution to [Mardle and Du, Figure 4b](https://doi.org/10.3390/ma11081473).
 
 ## Implemented behavior
 
@@ -144,6 +146,8 @@ Execute a chosen experiment, append its measured results to the input CSV, then 
 A recommendation that satisfies an **outcome probability threshold** is still a forecast. It does not guarantee particle size, durability or other measured outcomes. If no untested candidate meets the threshold, the planner writes no new recommendation and explains what needs review. With no measured feasible design, it labels the run `feasibility_search` and ranks eligible candidates by forecast feasibility.
 
 ## Configure recommendation rules
+
+The CLI options `--acq`, `--beta` and `--xi` override the corresponding YAML settings individually, including explicit zero margins. When omitted, they use `acquisition.default`, `acquisition.ucb_beta` and `acquisition.ei_xi` (also accepting `beta` and `xi` as shorter keys). Fallbacks are EI, 2 and 0.01. The improvement margin is in standardized objective units. Check `acquisition_used`, `acquisition_beta` and `acquisition_xi` in the result. Feasibility search still ranks by feasibility.
 
 ```yaml
 recommendation:
@@ -176,7 +180,7 @@ python scripts/import_analyzer_results.py --design design.csv --results results.
 python scripts/bo_pipeline.py --data joined.csv --config campaign.yaml
 ```
 
-The importer joins [PEMFC analyzer](https://github.com/ANDYPENG09/PEMFC-Electrocatalyst-Activity-Analyzer) exports to your synthesis-design CSV by unique `sample_id`. It requires the same ID set and rejects ambiguous columns. Preserve the analyzer's metric units and QC. XRD empirical indices must remain distinct from calibrated long-range `S` values.
+The importer joins [PEMFC analyzer](https://github.com/ANDYPENG09/PEMFC-Electrocatalyst-Activity-Analyzer) exports to your synthesis-design CSV by unique `sample_id`. It requires the same ID set and rejects ambiguous columns. IDs such as `001`, `1` and `NA` remain distinct. Use unique CSV headers and the same number of fields in every record. Preserve the analyzer's metric units and QC. XRD empirical indices must remain distinct from calibrated long-range `S` values.
 
 ## Validation
 

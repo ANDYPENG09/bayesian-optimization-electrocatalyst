@@ -28,7 +28,7 @@ flowchart LR
 - Slope, intercept, monolayer uptake, area, C constant and R².
 - Screening for nonphysical parameters, C and R² thresholds, monotonic V(1−P/P₀), and calculated monolayer pressure within the selected interval. These checks are preliminary, not a complete automated Rouquerol selection algorithm.
 - Exact measured P/P₀ = 0.95 liquid volume and 4V/S equivalent diameter; missing exact points stay null.
-- Synthetic analytic and failure-mode unit tests (not yet verified in CI).
+- Synthetic analytic and failure-mode unit tests included in the repository CI workflow.
 
 ## Run
 
@@ -60,7 +60,7 @@ Do not conflate DFT pore width with BJH pore diameter; preserve kernel and distr
 
 - [x] Standardized BET computation and initial physical screening
 - [x] Synthetic test cases authored
-- [ ] Execute automated tests and integrate CI
+- [x] Execute automated tests and integrate CI
 - [ ] Instrument-specific import, source identity and cross-file reconciliation
 - [x] [Standalone PSD feature extraction and integration checks](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering/blob/main/psd_analysis.py) for standardized exports; not integrated into this snapshot
 - [ ] Matched-step anomaly detection and residual analysis
