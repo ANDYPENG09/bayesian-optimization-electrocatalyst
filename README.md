@@ -126,7 +126,9 @@ python scripts/bo_pipeline.py --data assets/experiment_template.csv --config ass
 
 Execute a chosen experiment, append its measured results to the input CSV, then rerun. The two campaigns in `assets/` and the runnable IrOx demo are **synthetic**. Sparse/high-dimensional datasets produce a review flag. The examples cannot independently validate predictions.
 
-For a small **public literature** case, [replay Pt and PtNi nanowire annealing](examples/ptni_annealing/README.md). Four reported ECSA values train the model and two held-out values allow a direct unit check. The example documents its split, original conditions and CC BY 4.0 attribution to [Mardle and Du, Figure 4b](https://doi.org/10.3390/ma11081473).
+For a small **public literature** case, [replay Pt and PtNi nanowire annealing](examples/ptni_annealing/README.md). The replay accepts a six-condition CSV from the literature search project, trains on four reported ECSA values and compares both forecasts with the two withheld results. The example documents its split, original conditions and CC BY 4.0 attribution to [Mardle and Du, Figure 4b](https://doi.org/10.3390/ma11081473).
+
+For a process constraint, [replay CO₂ activation](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering/blob/main/examples/co2_activation/README.md) with published BET areas and char burn-off. The carbon repository supplies both the data and a configuration for this CLI.
 
 ## Implemented behavior
 
@@ -174,6 +176,14 @@ python -m unittest discover -s tests -v
 ```
 
 ### Import electrochemistry results
+
+**Try the browser export.** In a fresh [Analysis Workbench](https://andypeng09.github.io/PEMFC-Electrocatalyst-Activity-Analyzer/#workbench), click **Load two-sample demo** once. Select only `Demo-A-1` and `Demo-B-1`, download `results.csv` into the planner root and run
+
+```bash
+python scripts/import_analyzer_results.py --design examples/analyzer_demo_design.csv --results results.csv --out joined.csv
+```
+
+The [demo design](examples/analyzer_demo_design.csv) records the synthetic ORR curve center and CV amplitude scale. Check that both IDs and their QC survive. This example ends at the join. Two synthetic curves provide no synthesis history, and the planner requires at least three accepted observations. For a campaign with actual design variables and a matching configuration, use
 
 ```bash
 python scripts/import_analyzer_results.py --design design.csv --results results.csv --out joined.csv

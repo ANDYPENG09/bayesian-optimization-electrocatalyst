@@ -1,0 +1,3 @@
+sample_id,evidence_type,orr_center_V_RHE,cv_scale
+Demo-A-1,synthetic,0.85,1.0
+Demo-B-1,synthetic,0.87,0.8
