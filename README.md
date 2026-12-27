@@ -130,6 +130,8 @@ For a small **public literature** case, [replay Pt and PtNi nanowire annealing](
 
 For a process constraint, [replay CO₂ activation](https://github.com/ANDYPENG09/ai4ms-porous-carbon-engineering/blob/main/examples/co2_activation/README.md) with published BET areas and char burn-off. The carbon repository supplies both the data and a configuration for this CLI.
 
+For a separate battery manufacturing example, [compare NMC622 calendering targets](examples/nmc622_calendering/README.md) using 27 matched disc and half-cell records. The offline comparison holds out whole temperature groups and keeps battery data outside catalyst training.
+
 ## Implemented behavior
 
 | Capability | Method and limitation |
@@ -183,7 +185,9 @@ python -m unittest discover -s tests -v
 python scripts/import_analyzer_results.py --design examples/analyzer_demo_design.csv --results results.csv --out joined.csv
 ```
 
-The [demo design](examples/analyzer_demo_design.csv) records the synthetic ORR curve center and CV amplitude scale. Check that both IDs and their QC survive. This example ends at the join. Two synthetic curves provide no synthesis history, and the planner requires at least three accepted observations. For a campaign with actual design variables and a matching configuration, use
+The [demo design](examples/analyzer_demo_design.csv) records the synthetic ORR curve center and CV amplitude scale. Check that both IDs and their QC survive. This example ends at the join. Two synthetic curves provide no synthesis history, and the planner requires at least three accepted observations. For measured ORR campaigns, [check run, electrode and batch lineage](docs/measured-runs.md) against the analyzer’s native JSON before planning. That importer rejects missing provenance, unaccepted QC, incompatible units and reused scans.
+
+For the basic CSV join with a matching configuration, use
 
 ```bash
 python scripts/import_analyzer_results.py --design design.csv --results results.csv --out joined.csv
